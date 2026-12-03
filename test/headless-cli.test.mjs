@@ -55,7 +55,13 @@ test('web aliases share Headless login, credentials and HTTPS session requests',
   assert.equal(fs.existsSync(path.join(config, 'web-browser')), false);
 });
 
-test('terminal login renders the Passport-issued QR instead of its separate index URL', async t => {
+test('terminal login renders the Passport-issued QR instead of its separate index URL', t =>
+  assertTerminalQrLogin(t, -1, 123));
+
+test('terminal login preserves all 53 modules of a Passport QR scaled to 123 pixels', t =>
+  assertTerminalQrLogin(t, 9, 123));
+
+async function assertTerminalQrLogin(t, version, inkWidth) {
   const config = fs.mkdtempSync(path.join(os.tmpdir(), 'doubao-native-qr-'));
   const keys = ['DOUBAO_CLI_CONFIG_DIR', 'DOUBAO_CLI_DISABLE_AUTO_UPDATE', 'DOUBAO_HEADLESS_COOKIE'];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -70,14 +76,14 @@ test('terminal login renders the Passport-issued QR instead of its separate inde
     fs.rmSync(config, { recursive: true, force: true });
   });
 
-  const qr = new QRCode(-1, levels.L);
+  const qr = new QRCode(version, levels.L);
   qr.addData('https://qr.example.invalid/native-passport-image');
   qr.make();
   const size = qr.getModuleCount();
-  const image = new PNG({ width: 127, height: 127 });
+  const image = new PNG({ width: inkWidth + 4, height: inkWidth + 4 });
   for (let y = 0; y < image.height; y++) {
     for (let x = 0; x < image.width; x++) {
-      const dark = qr.modules[Math.floor((y - 2) * size / 123)]?.[Math.floor((x - 2) * size / 123)];
+      const dark = qr.modules[Math.floor((y - 2) * size / inkWidth)]?.[Math.floor((x - 2) * size / inkWidth)];
       const pixel = (y * image.width + x) * 4;
       image.data.fill(dark ? 0 : 255, pixel, pixel + 3);
       image.data[pixel + 3] = 255;
@@ -110,7 +116,7 @@ test('terminal login renders the Passport-issued QR instead of its separate inde
   const actual = qr.modules.map((row, y) => row.map((_, x) =>
     (y % 2 === 0 ? '▀█' : '▄█').includes(rendered[Math.floor((y + 4) / 2)][x + 4])));
   assert.deepEqual(actual, qr.modules);
-});
+}
 
 test('resolves headless without probing or requiring an installed app', () => {
   const app = resolvePlatform('headless', {}, () => assert.fail('headless resolution must not inspect installed apps'));

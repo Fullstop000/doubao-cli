@@ -21,21 +21,39 @@ function modulesFromPng(png) {
     }
   }
 
-  // The first black run of a QR image is the seven-module top-left finder.
-  // Sample the full grid at its module centers to allow fractional PNG scaling.
-  let finderEnd = left;
-  while (finderEnd < width && isDark(finderEnd, top)) finderEnd++;
   const inkWidth = right - left + 1;
   const inkHeight = bottom - top + 1;
-  const estimatedSize = inkWidth * 7 / (finderEnd - left);
-  const size = 21 + 4 * Math.round((estimatedSize - 21) / 4);
-  if (!Number.isFinite(size) || size < 21 || size > 177) {
-    throw new Error('Doubao returned an invalid QR image');
+
+  // A finder run rounded to whole pixels can point to the wrong QR version.
+  // Match the fixed finder and timing patterns before sampling the payload.
+  for (let size = 21; size <= Math.min(177, inkWidth, inkHeight); size += 4) {
+    const sample = (x, y) => isDark(
+      left + Math.floor((x + 0.5) * inkWidth / size),
+      top + Math.floor((y + 0.5) * inkHeight / size),
+    );
+    if (!hasTimingPatterns(size, sample)) continue;
+    if (!hasFinder(0, 0, sample) || !hasFinder(size - 7, 0, sample) || !hasFinder(0, size - 7, sample)) continue;
+    return Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => sample(x, y)));
   }
-  return Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => isDark(
-    left + Math.floor((x + 0.5) * inkWidth / size),
-    top + Math.floor((y + 0.5) * inkHeight / size),
-  )));
+  throw new Error('Doubao returned an invalid QR image');
+}
+
+function hasTimingPatterns(size, sample) {
+  for (let i = 8; i < size - 8; i++) {
+    const dark = i % 2 === 0;
+    if (sample(i, 6) !== dark || sample(6, i) !== dark) return false;
+  }
+  return true;
+}
+
+function hasFinder(left, top, sample) {
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 7; x++) {
+      const rings = Math.max(Math.abs(x - 3), Math.abs(y - 3));
+      if (sample(left + x, top + y) !== (rings !== 2)) return false;
+    }
+  }
+  return true;
 }
 
 export function renderNativeQr(png) {
