@@ -19,7 +19,7 @@ export async function bindLiveManifest(output, inputs) {
     let stat; try { stat = await fs.stat(file); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
     if (stat.isDirectory()) {
       for (const child of (await fs.readdir(file)).sort()) await add(path.join(relative, child));
-    } else if (relative.endsWith('.mjs') || relative === 'package.json') {
+    } else if (relative.endsWith('.mjs') || relative.endsWith('.js') || relative === 'package.json') {
       digest.update(relative); digest.update('\0'); digest.update(await fs.readFile(file)); digest.update('\0');
     }
   }

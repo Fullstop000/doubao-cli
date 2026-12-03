@@ -56,15 +56,22 @@ test('task links merge repeated cards and hidden progress is omitted',()=>{
  const p={...text('planning'),control_info:{collapse_block_id:'elapsed'}};
  assert.equal(summarizeTurn(id,root,[reply(2,[p,text('answer')])],[]).reply.text,'answer');
 });
-function clientFor(handler, modernFacade = false) {
+function clientFor(handler, facade = 'legacy') {
  const moduleCalls=[];let chunkLoads=0;
  const tasks={AGWTaskTerminate:async body=>(await handler('https://www.doubao.com/alice/generaltask/terminate',{body:JSON.stringify(body)})).json()};
- const req=id=>{moduleCalls.push(id);if(id!==777777)throw new Error('Unexpected module '+id);return modernFacade?{skillsFacadeApiService:{},flowAgentGeneralApiService:tasks}:{iv:tasks}};
- req.m={777777:{toString:()=>modernFacade?'r.d(exports,{skillsFacadeApiService:()=>skills,flowAgentGeneralApiService:()=>tasks});':'r.d(exports,{Sf:()=>skillService,SI:()=>skillState});'}};
+ const source={
+   legacy:{777777:'r.d(exports,{Sf:()=>skillService,SI:()=>skillState});'},
+   named:{777777:'r.d(exports,{skillsFacadeApiService:()=>skills,flowAgentGeneralApiService:()=>tasks});'},
+   split:{api:'r.d(exports,{},{skillsFacadeApiService:skills});',tsk:'initApiService("flowAgentGeneral");'},
+ }[facade];
+ const modules={legacy:{777777:{iv:tasks}},named:{777777:{skillsFacadeApiService:{},flowAgentGeneralApiService:tasks}},
+   split:{api:{skillsFacadeApiService:{}},tsk:{AGW:tasks}}}[facade];
+ const req=id=>{moduleCalls.push(id);assert.ok(modules[id],`Unexpected module ${id}`);return modules[id]};
+ req.m=Object.fromEntries(Object.entries(source).map(([id, contents])=>[id,{toString:()=>contents}]));
  req.e=async()=>{chunkLoads++;throw new Error('Unexpected chunk load')};
  const context=vm.createContext({URL,crypto,AbortSignal,AbortController,TextDecoder,setTimeout,clearTimeout,
  performance:{getEntriesByType:()=>[{name:'https://www.doubao.com/im/chain/recent_conv?aid=1044603&device_id=test'}]},
- window:{'@flow-web/desktop:stable':{push:parts=>parts[2](req)},neotix:{taskMode:{runtime:{queryRuntimeInfo:async()=>({env:{}})}}}},
+ window:{[facade==='split'?'chunk_@flow-web/desktop':'@flow-web/desktop:stable']:{push:parts=>parts[2](req)},neotix:{taskMode:{runtime:{queryRuntimeInfo:async()=>({env:{}})}}}},
  fetch:handler});
  return {moduleCalls, get chunkLoads(){return chunkLoads}, evaluate:e=>vm.runInContext(e,context),close(){}};
 }
@@ -72,7 +79,7 @@ test('read rejects an unavailable requested run instead of selecting a newer tur
  const client=clientFor(async()=>Response.json({downlink_body:{batch_get_conv_info_downlink_body:{conversation_info_list:[{conversation_id:id,messages:[root]}]}}}));
  await withApp(resolveApp('work',{}),()=>assert.rejects(readTurn(client,id,{runId:'56322687642882051'}),/requested turn/));
 });
-for(const modernFacade of [false,true])test(`cancellation resolves the ${modernFacade?'named':'legacy'} task service export without loading an unavailable chunk`,async()=>{
+for(const facade of ['legacy','named','split'])test(`cancellation resolves the ${facade} task service export without loading an unavailable chunk`,async()=>{
  let cancelled=false;const calls=[];
  const first=reply(2,[text('working'),task('56320433759901186')]);
  const client=clientFor(async(url,options)=>{
@@ -82,12 +89,12 @@ for(const modernFacade of [false,true])test(`cancellation resolves the ${modernF
  if(url.includes('batch_get'))return Response.json({downlink_body:{batch_get_conv_info_downlink_body:{conversation_info_list:[{conversation_id:id,conversation_type:3,messages:[root,first]}]}}});
  if(url.includes('thread/info'))return Response.json({downlink_body:{get_thread_info_downlink_body:{thread_info:{source_conversation_id:id,ext:{thread_status:cancelled?'cancelled':'running'}}}}});
  return Response.json({downlink_body:{pull_thread_message_chain_downlink_body:{messages:[],has_more:false}}});
- },modernFacade);
+ },facade);
  const result=await withApp(resolveApp('work',{}),()=>stopTurn(client,id,{runId,timeoutMs:1000}));
  assert.equal(result.stopped,true);assert.equal(result.status,'cancelled');
  assert.equal(calls.find(c=>c.url.includes('break_stream_msg')).body.uplink_body.break_stream_msg_uplink_body.reply_msg_id,runId);
  assert.equal(calls.filter(c=>c.url.includes('/generaltask/terminate')).length,1);
- assert.deepEqual(client.moduleCalls,[777777]);
+ assert.deepEqual(client.moduleCalls,facade==='split'?['api','tsk']:[777777]);
  assert.equal(client.chunkLoads,0);
 });
 test('async stream reconnects with its cursor, follows children and never resubmits completion',async()=>{

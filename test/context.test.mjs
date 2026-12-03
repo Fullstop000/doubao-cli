@@ -190,10 +190,10 @@ test('an inherited workspace override wins over the project primary folder', asy
 test('sandbox preparation discovers a moved registered module before attempting an obsolete chunk', async () => {
   const { prepareToolSandbox } = await import('../src/mcp.mjs');
   let loads = 0;
-  const req = id => { assert.equal(id, 434056); return { H: async () => ({ sandboxId: 'moved', resolvedSharedFolders: [] }) }; };
-  req.m = { 434056: { toString: () => 'H: resolvedSharedFolders: projectFolders:' } };
+  const req = id => { assert.equal(id, 'sBx'); return { o: async () => ({ sandboxId: 'moved', resolvedSharedFolders: [] }) }; };
+  req.m = { sBx: { toString: () => 'r.d(t,{},{o:async({projectFolders:a})=>({resolvedSharedFolders:a,projectFolders:a})})' } };
   req.e = async () => { loads++; throw new Error('obsolete chunk'); };
-  const context = vm.createContext({ crypto, document: { querySelector: () => ({}) }, window: { '@flow-web/desktop:stable': { push: ([,,fn]) => fn(req) }, neotix: { taskMode: { runtime: { queryRuntimeInfo: async () => ({ env: {} }) } } } } });
+  const context = vm.createContext({ crypto, document: { querySelector: () => ({}) }, window: { 'chunk_@flow-web/desktop': { push: ([,,fn]) => fn(req) }, neotix: { taskMode: { runtime: { queryRuntimeInfo: async () => ({ env: {} }) } } } } });
   const result = await prepareToolSandbox({ evaluate: expression => vm.runInContext(expression, context), close() {} }, { workspace: process.cwd(), permission: 'AskOnRisk' });
   assert.equal(result.sandboxId, 'moved'); assert.equal(loads, 0);
 });

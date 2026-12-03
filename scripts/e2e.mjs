@@ -147,7 +147,7 @@ async function selection() {
     await check('fallback unavailable CDP cannot use running Work', ['model'], (_, r) => assert.match(r.stderr, /Doubao CDP is unavailable.*9225/), { expectedCode: 1 });
     if (auto.data.running) await check('fallback restart requires consent', ['cdp', 'launch'], (_, r) => assert.match(r.stderr, /Doubao must restart.*--platform doubao cdp launch --yes/), { expectedCode: 1 });
   }
-  await check('fallback sessions list', ['sessions', 'list'], d => assert.ok(Array.isArray(d)));
+  await check('fallback sessions list', ['sessions', 'list'], d => assert.ok(Array.isArray(d.sessions)));
   await check('explicit Work never falls back when missing', ['status'], d => {
     assert.equal(d.app, 'work');
     assert.equal(d.installed, false);
@@ -185,7 +185,7 @@ async function baseline() {
   await check('cdp launch confirmed already ready', ['cdp', 'launch', '--yes'], d => { assert.equal(d.available, true); assert.notEqual(d.restarted, true); });
   await check('wrong app endpoint rejected', ['cdp', 'status'], d => assert.equal(d.identityMismatch, true), { app: app === 'work' ? 'doubao' : 'work', env: { DOUBAO_CDP_ENDPOINT: testApp().endpoint }, expectedCode: 1 });
   await check('restart requires consent', ['cdp', 'launch'], (_, r) => assert.match(r.stderr, /must restart/), { env: { DOUBAO_CDP_ENDPOINT: 'http://127.0.0.1:19926' }, expectedCode: 1 });
-  await check('sessions list', ['sessions', 'list'], d => assert.ok(Array.isArray(d)));
+  await check('sessions list', ['sessions', 'list'], d => assert.ok(Array.isArray(d.sessions)));
   const models = await check('models', ['models'], d => { assert.ok(d.models.length); assert.equal(d.models.filter(m => m.selected).length, 1); });
   save({ models: models.data.models, initialModel: models.data.current });
   save({ sendModel: sendModel() });

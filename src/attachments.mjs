@@ -116,7 +116,7 @@ function inputDraftModule(req) {
     return source.includes('WebInputDraftRepository:') && source.includes('createInputAttachmentDraftUnit:');
   });
   if (!match) throw new Error('Native input-draft repository API is unavailable');
-  return req(Number(match[0]));
+  return req(match[0]);
 }
 
 // Native input-draft restore creates a new localKey from the stable uploaded
@@ -302,8 +302,8 @@ export async function uploadAttachmentsFromClient(client, filePaths, options = {
 // Only read/remove the uploads staged by this invocation, never another draft.
 export async function uploadedAttachmentBlocks(client, files) {
   return client.evaluate(`(async () => {
-    const req = await new Promise(resolve => window['@flow-web/desktop:stable'].push([['doubao_attachment_' + crypto.randomUUID()], {}, resolve]));
     ${APP_MODULE_BOOTSTRAP}
+    const req = await appRequire('doubao_attachment');
     const chatId = appModule(req, 'stores').Wp('chatViewCoreStore').getState().currentChatViewConfig?.chatId;
     const map = appModule(req, 'stores').Wp('attachmentsStore').getState().attachmentsMap?.[chatId] || {};
     const groups = Object.entries(map).filter(([, list]) => list?.length);
@@ -329,8 +329,8 @@ export async function clearUploadedAttachments(client, snapshot, acceptedConvers
   const timeoutMs = deadline - Date.now();
   if (timeoutMs <= 0) throw new Error('Staged attachment cleanup skipped because the operation deadline expired');
   await evaluateWithWatchdog(client, `(async () => {
-    const req = await new Promise(resolve => window['@flow-web/desktop:stable'].push([['doubao_attachment_cleanup_' + crypto.randomUUID()], {}, resolve]));
     ${APP_MODULE_BOOTSTRAP}
+    const req = await appRequire('doubao_attachment_cleanup');
     const removeAttachmentsByUploadKey = ${removeAttachmentsByUploadKey.toString()};
     const inputDraftModule = ${inputDraftModule.toString()};
     const snapshot = ${JSON.stringify(snapshot)};

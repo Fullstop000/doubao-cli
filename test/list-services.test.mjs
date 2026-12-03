@@ -13,16 +13,20 @@ import { resolveApp, withApp, currentApp } from '../src/app.mjs';
 const id = '38443439495332098';
 const cell = (n, type = 1) => ({ conversation: { conversation_id: String(BigInt(id) + BigInt(n)), name: `session-${n}`,
   conv_extra: { agent_task_param: { runtime_type: type } } } });
-function renderer(respond, { selections = {}, changeBeforeRead = 0 } = {}) {
+function renderer(respond, { selections = {}, changeBeforeRead = 0, currentBundle = false } = {}) {
   let account = '12345678901234', reads = 0;
   const requests = [];
+  const selection = key => selections[key] == null ? {} : { runtimeType: selections[key] };
   const req = module => module === 464468 ? { oI: () => ({ get: () => ({ getState: key => ({ selection: { runtimeType: selections[key] ?? 1 } }) }) }) }
-    : module === 438244 ? { getInputToolConversationRuntimeEnvironment: key => selections[key] == null ? {} : { runtimeType: selections[key] } }
+    : module === 438244 ? { getInputToolConversationRuntimeEnvironment: selection }
+    : module === 'deV' ? { ZE: selection }
     : module === 67651 ? { ZP: { RuntimeEnvironment: { Service: 'runtime' } } } : assert.fail(`Unknown module ${module}`);
+  if (currentBundle) req.m = { deV: () => 'subscribeInputToolConversationRuntimeEnvironment: conversationStateByScopeId ZE:e=>read({field:"selectedDevice"})' };
+  const chunk = currentBundle ? 'chunk_@flow-web/desktop' : '@flow-web/desktop:stable';
   const context = vm.createContext({ URL, crypto, setTimeout, clearTimeout, AbortSignal,
     localStorage: { getItem() { if (++reads === changeBeforeRead) account = '99999999999999'; return account; } },
     performance: { getEntriesByType: () => [{ name: `https://www.doubao.com/im/project/list?aid=${currentApp().aid}&device_id=device` }] },
-    window: { '@flow-web/desktop:stable': { push: ([,,done]) => done(req) }, neotix: { taskMode: { runtime: {
+    window: { [chunk]: { push: ([,,done]) => done(req) }, neotix: { taskMode: { runtime: {
       queryRuntimeInfo: async () => ({ env: {} }),
     } } } },
     fetch: async (url, options) => {
@@ -55,7 +59,7 @@ test('Desktop and Headless use the same pinned pagination, runtime mapping and c
 test('Desktop overlays explicit selections and ignores the Cloud default for unloaded sessions', async () => {
   const desktop = renderer(() => ({ downlink_body: { pull_recent_conv_chain_downlink_body: {
     cells: [cell(0, 2), cell(1), cell(2, 2)], has_more: false,
-  } } }), { selections: { [id]: 1, [String(BigInt(id) + 1n)]: 2 } });
+  } } }), { currentBundle: true, selections: { [id]: 1, [String(BigInt(id) + 1n)]: 2 } });
   const result = await listDesktopSessionsFromClient(desktop, { all: true });
   assert.deepEqual(result.sessions.map(s => s.runtime), ['cloud', 'local', 'local']);
 });

@@ -529,9 +529,10 @@ export async function stopTurn(client, conversationId, options = {}) {
               body, 'application/json', 'Web task cancellation failed', requestDeadline);
           })()
           : await evaluateWithWatchdog(client, `(async () => {
-          const req = await new Promise(resolve => window['@flow-web/desktop:stable'].push([['doubao_stop_' + crypto.randomUUID()], {}, resolve]));
           ${APP_MODULE_BOOTSTRAP}
-          return appModule(req, 'skills').iv.AGWTaskTerminate({ thread_id: ${JSON.stringify(node.threadId)} });
+          const req = await appRequire('doubao_stop');
+          const api = appModule(req, 'skills').iv ?? appModule(req, 'tasks');
+          return api.AGWTaskTerminate({ thread_id: ${JSON.stringify(node.threadId)} });
         })()`, timeout + 1000);
         if (result.code !== 0) throw new Error(web ? 'Web task cancellation was rejected' : 'Task cancellation rejected: ' + (result.message || result.msg || result.code));
         stopped.add(node.threadId);

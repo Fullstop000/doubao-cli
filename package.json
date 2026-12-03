@@ -1,6 +1,6 @@
 {
   "name": "doubao-cli",
-  "version": "0.23.3",
+  "version": "0.23.4",
   "description": "Doubao CLI with Linux/macOS headless HTTP and macOS desktop backends",
   "author": "Fullstop000 <fullstop1005@gmail.com>",
   "type": "module",
@@ -47,6 +47,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
     "commander": "13.1.0",
+    "pngjs": "7.0.0",
     "qrcode-terminal": "^0.12.0"
   },
   "devDependencies": {
