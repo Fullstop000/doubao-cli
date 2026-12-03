@@ -51,10 +51,10 @@ test('reader discovers services across module ids and propagates errors', async 
     assert.deepEqual(JSON.parse(JSON.stringify(input)), { product_line: 'membership' });
     return response;
   } };
-  const req = () => ({ changedExport: service });
-  req.m = { 42: () => 'initApiService "commerceSale"' };
+  const req = id => { assert.equal(id, 'aBc'); return { changedExport: service }; };
+  req.m = { aBc: () => 'initApiService "commerceSale"' };
   const client = { evaluate: expression => vm.runInNewContext(expression, {
-    crypto, window: { '@flow-web/desktop:stable': { push: entry => entry[2](req) } },
+    crypto, window: { 'chunk_@flow-web/desktop': { push: entry => entry[2](req) } },
   }) };
   assert.equal((await readUsage(client)).windows.length, 2);
   req.m = {};

@@ -150,10 +150,8 @@ export async function listDesktopSessionsFromClient(client, options = {}) {
   const transport = desktopListClient(client);
   const result = await listApiSessions(transport, { ...options, timeoutMs: remaining() });
   const selected = result.sessions.length ? await transport.evaluate(`(async () => {
-    const req = await new Promise(resolve => {
-      window['@flow-web/desktop:stable'].push([['doubao_session_runtime_' + crypto.randomUUID()], {}, resolve]);
-    });
     ${APP_MODULE_BOOTSTRAP}
+    const req = await appRequire('doubao_session_runtime');
     // getState() supplies Cloud for unloaded conversations. Only an explicit
     // input selection may override the complete server-saved context.
     const selection = appModule(req, 'runtimeSelection').getInputToolConversationRuntimeEnvironment;

@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { PNG } from 'pngjs';
+import QRCode from 'qrcode-terminal/vendor/QRCode/index.js';
+import levels from 'qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel.js';
 import { main, parseOptions } from '../src/cli.mjs';
 import { resolvePlatform } from '../src/app.mjs';
 
@@ -50,6 +53,63 @@ test('web aliases share Headless login, credentials and HTTPS session requests',
   assert.equal(output[2].loggedIn, true);
   assert.equal(requests.filter(route => route === '/im/conversation/batch_get').length, 1);
   assert.equal(fs.existsSync(path.join(config, 'web-browser')), false);
+});
+
+test('terminal login renders the Passport-issued QR instead of its separate index URL', async t => {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'doubao-native-qr-'));
+  const keys = ['DOUBAO_CLI_CONFIG_DIR', 'DOUBAO_CLI_DISABLE_AUTO_UPDATE', 'DOUBAO_HEADLESS_COOKIE'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.DOUBAO_CLI_CONFIG_DIR = config;
+  process.env.DOUBAO_CLI_DISABLE_AUTO_UPDATE = '1';
+  delete process.env.DOUBAO_HEADLESS_COOKIE;
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(config, { recursive: true, force: true });
+  });
+
+  const qr = new QRCode(-1, levels.L);
+  qr.addData('https://qr.example.invalid/native-passport-image');
+  qr.make();
+  const size = qr.getModuleCount();
+  const image = new PNG({ width: 127, height: 127 });
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      const dark = qr.modules[Math.floor((y - 2) * size / 123)]?.[Math.floor((x - 2) * size / 123)];
+      const pixel = (y * image.width + x) * 4;
+      image.data.fill(dark ? 0 : 255, pixel, pixel + 3);
+      image.data[pixel + 3] = 255;
+    }
+  }
+  const png = `data:image/png;base64,${PNG.sync.write(image).toString('base64')}`;
+  const output = [], terminal = [];
+  const accountId = '123456789012345678';
+  t.mock.method(console, 'log', value => output.push(JSON.parse(value)));
+  t.mock.method(console, 'error', value => terminal.push(value));
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const url = new URL(input);
+    assert.equal(url.origin, 'https://www.doubao.com');
+    assert.equal(init.method, 'GET');
+    if (url.pathname === '/') return new Response('<html></html>');
+    if (url.pathname === '/passport/web/get_qrcode/') return Response.json({ data: {
+      qrcode: png, qrcode_index_url: 'https://www.doubao.com/scan', token: 'qr-fixture',
+    } });
+    if (url.pathname === '/passport/web/check_qrconnect/') return Response.json({ data: { status: 'confirmed' } });
+    assert.equal(url.pathname, '/passport/account/info/v2/');
+    return Response.json({ data: { user_id_str: accountId } });
+  });
+  await main(['headless', 'login', '--json']);
+  await main(['headless', 'status', '--json']);
+  assert.equal(output[0].loggedIn, true);
+  assert.equal(output[1].accountId, accountId);
+  const rendered = terminal[1].replace(/\x1b\[[0-9;]*m/gu, '').split('\n');
+  assert.equal(rendered.length, Math.ceil((size + 8) / 2));
+  assert.ok(rendered.every(row => row.length === size + 8));
+  const actual = qr.modules.map((row, y) => row.map((_, x) =>
+    (y % 2 === 0 ? '▀█' : '▄█').includes(rendered[Math.floor((y + 4) / 2)][x + 4])));
+  assert.deepEqual(actual, qr.modules);
 });
 
 test('resolves headless without probing or requiring an installed app', () => {

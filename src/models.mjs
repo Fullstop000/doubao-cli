@@ -130,19 +130,23 @@ async function modelButtonState(client) {
   return state;
 }
 
-export async function currentModelFromClient(client) {
+async function readModelState(client) {
   const id = /\/chat\/(\d{12,24})(?:[?#]|$)/u.exec(await client.evaluate('location.href'))?.[1];
   const settings = id ? await conversationSettings(client, id) : null;
   const state = settings ? null : await modelButtonState(client);
-  let menuId;
+  const menuId = await openModelMenu(client);
   try {
-    menuId = await openModelMenu(client);
     const options = await readOpenOptions(client, menuId);
     const model = options.find(option => settings ? option.protocol?.key === settings.key : option.name === state.name);
     if (!model) throw new Error(`Current model ${settings?.key || state.name} is not in the available model list`);
     const labels = { '3': '低', '4': '中', '5': '高', '6': '极高', '7': '最高' };
-    return { id: model.protocol?.key || null, name: model.name, reasoning: settings ? labels[settings.effort] || null : state.reasoning };
-  } finally { if (menuId) await closeModelMenu(client, menuId); }
+    const current = { id: model.protocol?.key || null, name: model.name, reasoning: settings ? labels[settings.effort] || null : state.reasoning };
+    return { current, options };
+  } finally { await closeModelMenu(client, menuId); }
+}
+
+export async function currentModelFromClient(client) {
+  return (await readModelState(client)).current;
 }
 
 async function openModelMenu(client) {
@@ -166,31 +170,35 @@ async function openModelMenu(client) {
   throw new Error('Doubao model menu did not respond');
 }
 
-async function readOpenOptions(client, menuId) {
-  const options = await waitFor(client, `(() => {
+function readModelOption(item) {
+  // The native row carries the model and its display name. A nested span may
+  // be a promotion badge, and plain model names may contain no spans at all.
+  let fiber = item[Object.keys(item).find(key => key.startsWith('__reactFiber'))];
+  for (let depth = 0; fiber && depth < 24; depth++, fiber = fiber.return) {
+    const props = fiber.memoizedProps;
+    const config = props?.item;
+    if (config?.name && config.model_item_key && Number.isFinite(config.item_id)) {
+      const extraParams = typeof config.model_extra_params === 'string'
+        ? JSON.parse(config.model_extra_params) : config.model_extra_params || {};
+      const protocol = { key: config.model_item_key, ndt: config.item_id, provider: extraParams.provider_id || '', extraParams };
+      return { name: props.name || config.name, protocol };
+    }
+  }
+  return { name: (item.innerText || item.textContent || '').split('\n')[0].trim() };
+}
+
+function modelMenuExpression(menuId) {
+  return `const readOption = ${readModelOption.toString()};
     const menu = document.getElementById(${JSON.stringify(menuId)});
-    if (!menu || !menu.querySelectorAll(${JSON.stringify(MODEL_OPTION)}).length) return null;
-    return [...menu.querySelectorAll(${JSON.stringify(MODEL_OPTION)})]
-      .map((item, index) => {
-        const label = item.querySelector('span.shrink-0') || item.querySelector('span');
-        const name = (label?.innerText || label?.textContent || '').trim();
-        let fiber = item[Object.keys(item).find(key => key.startsWith('__reactFiber'))];
-        let protocol;
-        for (let depth = 0; fiber && depth < 24; depth++, fiber = fiber.return) {
-          const config = fiber.memoizedProps?.item;
-          if (config?.name === name && config.model_item_key && Number.isFinite(config.item_id)) {
-            const extraParams = typeof config.model_extra_params === 'string'
-              ? JSON.parse(config.model_extra_params) : config.model_extra_params || {};
-            protocol = { key: config.model_item_key, ndt: config.item_id, provider: extraParams.provider_id || '', extraParams };
-            break;
-          }
-        }
-        return name ? { index, name, protocol, selected: Boolean(item.querySelector(':scope > svg')) } : null;
-      })
-      .filter(Boolean);
-  })()`);
-  if (!options?.length) throw new Error('Doubao model menu contains no model options');
-  return options;
+    const items = [...(menu?.querySelectorAll(${JSON.stringify(MODEL_OPTION)}) || [])];`;
+}
+
+async function readOpenOptions(client, menuId) {
+  return waitFor(client, `(() => {
+    ${modelMenuExpression(menuId)}
+    const options = items.map(readOption).filter(item => item.name);
+    return options.length ? options : null;
+  })()`, 3000, 'Doubao model menu contains no model options');
 }
 
 // Resolve against the selected app's live menu, including newly added models.
@@ -209,19 +217,12 @@ export async function resolveModelFromClient(client, value) {
 }
 
 export async function listModelsFromClient(client) {
-  const current = await currentModelFromClient(client);
-  let menuId;
-  try {
-    menuId = await openModelMenu(client);
-    const options = await readOpenOptions(client, menuId);
-    return {
-      current: current.name,
-      reasoning: current.reasoning,
-      models: options.map(({ name, protocol }) => ({ id: protocol?.key || null, name, selected: name === current.name })),
-    };
-  } finally {
-    if (menuId) await closeModelMenu(client, menuId);
-  }
+  const { current, options } = await readModelState(client);
+  return {
+    current: current.name,
+    reasoning: current.reasoning,
+    models: options.map(({ name, protocol }) => ({ id: protocol?.key || null, name, selected: name === current.name })),
+  };
 }
 
 export async function selectModelFromClient(client, value) {
@@ -233,15 +234,15 @@ export async function selectModelFromClient(client, value) {
     const options = await readOpenOptions(client, menuId);
     const name = resolveModelName(value, options.map((option) => option.name));
     if (name === before.name) return { ...before, changed: false };
+    const key = options.find(option => option.name === name).protocol?.key;
 
     marker = `doubao-cli-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const marked = await client.evaluate(`(() => {
-      const menu = document.getElementById(${JSON.stringify(menuId)});
-      const item = [...(menu?.querySelectorAll(${JSON.stringify(MODEL_OPTION)}) || [])]
-        .find((candidate) => {
-          const label = candidate.querySelector('span.shrink-0') || candidate.querySelector('span');
-          return (label?.innerText || label?.textContent || '').trim() === ${JSON.stringify(name)};
-        });
+      ${modelMenuExpression(menuId)}
+      const item = items.find(candidate => {
+        const option = readOption(candidate);
+        return option.name === ${JSON.stringify(name)} && option.protocol?.key === ${JSON.stringify(key)};
+      });
       if (!item) return false;
       item.setAttribute('data-doubao-cli-model-option', ${JSON.stringify(marker)});
       return true;

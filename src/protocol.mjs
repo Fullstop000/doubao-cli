@@ -411,12 +411,7 @@ const SEND_EXPRESSION = `(async () => {
             await Promise.race([
               (async () => {
                 step('push');
-                // The chunk id must be unique per push: webpack dedupes
-                // already-loaded chunk ids and the runtime callback would
-                // never fire again.
-                const req = await new Promise((res) => {
-                  window['@flow-web/desktop:stable'].push([['probe_rec_' + crypto.randomUUID()], {}, (r) => res(r)]);
-                });
+                const req = await appRequire('doubao_reconcile');
                 step('require');
                 // Bind the sandbox route to the real conversation id. The bus
                 // invoke returns { ok }; module 410467's helper swallows it,

@@ -11,9 +11,8 @@ import { listApiProjects } from './list-services.mjs';
 import { parseConversationContext, selectTaskContext, resolveContextValues, selectProject, validateTaskOptions } from './task-context.mjs';
 export { selectProject, projectContext, validateTaskOptions } from './task-context.mjs';
 
-const CONTEXT_BOOTSTRAP = `const req = await new Promise(resolve => {
-  window['@flow-web/desktop:stable'].push([['doubao_context_' + crypto.randomUUID()], {}, resolve]);
-});`;
+const CONTEXT_BOOTSTRAP = `${APP_MODULE_BOOTSTRAP}
+const req = await appRequire('doubao_context');`;
 
 export async function runtimeAvailability(client) {
   const identity = await runtimeParameters(client);
@@ -46,7 +45,6 @@ export async function createProject(client, options) {
   const identity = await runtimeParameters(client);
   const device = await evaluateWithWatchdog(client, `(async () => {
     ${CONTEXT_BOOTSTRAP}
-    ${APP_MODULE_BOOTSTRAP}
     if (typeof appModule(req, 'projects').th().createProject !== 'function') throw new Error('Doubao project creation is unavailable');
     return ${Boolean(workspace)} ? await appModule(req, 'projectDevice').U() : null;
   })()`, 10000);
@@ -62,7 +60,6 @@ export async function createProject(client, options) {
     // Never retry this mutation automatically: a disconnected call can succeed.
     const result = await evaluateWithWatchdog(client, `(async () => {
       ${CONTEXT_BOOTSTRAP}
-      ${APP_MODULE_BOOTSTRAP}
       return appModule(req, 'projects').th().createProject(${JSON.stringify({ name, folders })}, ${JSON.stringify({ operationId })});
     })()`, 30000);
     if (!result?.projectId) throw new Error('Create project response has no project id');
@@ -84,7 +81,6 @@ export async function createProject(client, options) {
 export async function enterpriseSkill(client, runtime) {
   const skill = await evaluateWithWatchdog(client, `(async () => {
     ${CONTEXT_BOOTSTRAP}
-    ${APP_MODULE_BOOTSTRAP}
     const response = await appModule(req, 'skills').Sf.AGWListUserAndFeaturedSkills({ runtime_type: ${runtime === 'local' ? 2 : 1} });
     if (response?.code || !Array.isArray(response?.data?.skills)) throw new Error('Doubao skill catalog could not be read');
     const skill = response.data.skills.find(s => s.name === 'doubao-enterprise-search' && s.visible !== false);

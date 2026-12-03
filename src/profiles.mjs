@@ -1,3 +1,4 @@
+import { APP_REQUIRE_BOOTSTRAP } from './app-modules.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getDataDir, readProfiles } from './storage.mjs';
@@ -66,15 +67,15 @@ export async function readAccountProfiles(client, ids, expectedActiveId) {
     const expected = ${JSON.stringify(expectedActiveId)};
     const before = await window.neotix.account.getLoginUser();
     if (!before?.isLogin || before.userId !== expected) throw new Error('PROFILE_ACCOUNT_CHANGED');
-    const req = await new Promise(resolve => {
-      window['@flow-web/desktop:stable'].push([['doubao_profiles_' + crypto.randomUUID()], {}, resolve]);
-    });
+    ${APP_REQUIRE_BOOTSTRAP}
+    const req = await appRequire('doubao_profiles');
     const matches = Object.entries(req.m || {}).filter(([, factory]) => {
       const source = factory.toString();
-      return source.includes('initApiService') && source.includes('"profile"') && source.includes('"skillsFacade"');
+      return source.includes('initApiService') && source.includes('"profile"')
+        && (source.includes('"skillsFacade"') || source.includes('"commerceSale"'));
     });
     if (matches.length !== 1) throw new Error('Doubao profile service is unavailable or ambiguous; update the CLI');
-    const service = Object.values(req(Number(matches[0][0]))).find(value => typeof value?.MultiProfileInfo === 'function');
+    const service = Object.values(req(matches[0][0])).find(value => typeof value?.MultiProfileInfo === 'function');
     if (!service) throw new Error('Doubao profile service is unavailable; update the CLI');
     const result = await service.MultiProfileInfo({ visit_ids: ids });
     const after = await window.neotix.account.getLoginUser();

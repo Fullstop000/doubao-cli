@@ -37,9 +37,7 @@ const RUNTIME_BOOTSTRAP = `
     if (Date.now() >= __readyDeadline) throw new Error('Doubao chat renderer is not ready');
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  const __req = await new Promise((resolve) => {
-    window['@flow-web/desktop:stable'].push([['doubao_cli_' + crypto.randomUUID()], {}, (r) => resolve(r)]);
-  });
+  const __req = await appRequire('doubao_mcp');
 `;
 
 function buildExpression(template, args) {

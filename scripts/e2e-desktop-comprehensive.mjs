@@ -119,7 +119,7 @@ try{
  if(ownedProject)await cleanup('cleanup-project',()=>withApp(resolveApp('work'),()=>withChatClient(async c=>{
   const before=await listProjects(c);const found=before.find(p=>p.id===ownedProject.id);
   if(found){assert.equal(found.name,ownedProject.name);const receipt=path.join(out,'project-cleanup.json');assert(!fs.existsSync(receipt),'cleanup previously attempted; inspect before retry');write('project-cleanup.json',{phase:'started',id:ownedProject.id});
-   const result=await c.evaluate(`(async()=>{const req=await new Promise(resolve=>window['@flow-web/desktop:stable'].push([['cleanup_'+crypto.randomUUID()],{},resolve]));${APP_MODULE_BOOTSTRAP} return appModule(req,'projects').th().deleteProject(${JSON.stringify({projectId:ownedProject.id,isKicked:false})},${JSON.stringify({operationId:randomUUID()})})})()`);
+   const result=await c.evaluate(`(async()=>{${APP_MODULE_BOOTSTRAP} const req=await appRequire('doubao_cleanup'); return appModule(req,'projects').th().deleteProject(${JSON.stringify({projectId:ownedProject.id,isKicked:false})},${JSON.stringify({operationId:randomUUID()})})})()`);
    const absent=!(await listProjects(c)).some(p=>p.id===ownedProject.id);write('project-cleanup.json',{phase:'completed',id:ownedProject.id,result,absent});assert(absent);
   }
  })));

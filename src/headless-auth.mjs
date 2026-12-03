@@ -100,6 +100,12 @@ function displayUrl(data) {
   }
 }
 
+function qrPresentation(data) {
+  const png = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/u.exec(data.qrcode);
+  return { ...(png ? { image: Buffer.from(png[1], 'base64') } : { url: displayUrl(data) }),
+    expiresIn: data.expire_time };
+}
+
 function redirectCandidate(data) {
   const keys = ['redirect_url', 'redirectUrl', 'redirect', 'url', 'next'];
   const candidates = [];
@@ -192,10 +198,7 @@ export async function qrLogin(client, {
   if (typeof issued.qrcode !== 'string' || !issued.qrcode) {
     throw loginError('qr_login_protocol_error', 'Doubao QR issuance did not return a QR payload');
   }
-  await notify(onQr, {
-    url: displayUrl(issued),
-    expiresIn: issued.expire_time,
-  }, deadline, now);
+  await notify(onQr, qrPresentation(issued), deadline, now);
 
   while (true) {
     const checkPayload = await withinDeadline(

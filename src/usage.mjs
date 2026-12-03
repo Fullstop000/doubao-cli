@@ -1,16 +1,16 @@
+import { APP_REQUIRE_BOOTSTRAP } from './app-modules.mjs';
 import { evaluateWithWatchdog } from './protocol.mjs';
 
 export async function readUsage(client) {
   const response = await evaluateWithWatchdog(client, `(async () => {
-    const req = await new Promise(resolve => {
-      window['@flow-web/desktop:stable'].push([['doubao_usage_' + crypto.randomUUID()], {}, resolve]);
-    });
+    ${APP_REQUIRE_BOOTSTRAP}
+    const req = await appRequire('doubao_usage');
     const matches = Object.entries(req.m).filter(([, factory]) => {
       const source = factory.toString();
       return source.includes('initApiService') && source.includes('"commerceSale"');
     });
     if (matches.length !== 1) throw new Error('Doubao usage service is unavailable or ambiguous; update the CLI');
-    const services = Object.values(req(Number(matches[0][0])));
+    const services = Object.values(req(matches[0][0]));
     const service = services.find(value => typeof value?.AGWGetSubscriptionQuotaSummary === 'function');
     if (!service) throw new Error('Doubao usage service is unavailable; update the CLI');
     return await service.AGWGetSubscriptionQuotaSummary({ product_line: 'membership' });

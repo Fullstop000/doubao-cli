@@ -29,7 +29,7 @@ doubao headless status --profile work --json
 doubao headless logout --profile work --json
 ```
 
-Terminal QR login asks the user to scan and approve on the Doubao mobile app. For unattended setup, `--cookie-file` reads a Cookie header, `{ "cookie": "..." }`, or exported cookie array. `DOUBAO_HEADLESS_COOKIE` provides an in-memory credential for ordinary commands; an explicit `login` verifies and saves it to the selected profile. Treat both sources as secrets.
+Terminal QR login renders the QR image issued by Doubao. Scan it in the Doubao mobile app and approve sign-in. For unattended setup, `--cookie-file` reads a Cookie header, `{ "cookie": "..." }`, or exported cookie array. `DOUBAO_HEADLESS_COOKIE` provides an in-memory credential for ordinary commands; an explicit `login` verifies and saves it to the selected profile. Treat both sources as secrets.
 
 Credentials are stored under the CLI configuration directory in `headless/session.json` for the `default` profile and `headless/profiles/<name>/session.json` for named profiles. Files are written atomically with mode 0600 in directories with mode 0700. Profile names contain 1–64 ASCII letters, digits, `_` or `-`. Model defaults, current conversation, MCP configuration and local-runtime receipts are scoped to the selected profile and verified account. `logout` removes that profile's saved credentials and selection state; it cannot disable `DOUBAO_HEADLESS_COOKIE` in the calling environment.
 

@@ -8,6 +8,7 @@ import { createScheduledTaskService } from './scheduled-tasks.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import qrcode from 'qrcode-terminal';
+import { renderNativeQr } from './headless-qr.mjs';
 import { headlessProfilePaths, listHeadlessProfiles, loadHeadlessState, updateHeadlessState, validateHeadlessProfileName } from './headless-state.mjs';
 import { listHeadlessSessions, listHeadlessProjects, createHeadlessProject, headlessEnterpriseSkill, readHeadlessUsage, readHeadlessConversation, modifyHeadlessModel, headlessProfileMetadata } from './headless-services.mjs';
 import { resolveModelName, resolveReasoningEffort } from './models.mjs';
@@ -252,10 +253,11 @@ export async function executeHeadless(options, { confirmFullAccess = confirmHead
     const client = new HeadlessClient({ ...(cookie ? { cookies: CookieJar.import(cookie) } : {}) });
     client.profile = profile;
     if (cookie) await client.account({ timeoutMs: remaining() });
-    else await qrLogin(client, { timeoutMs: remaining(), onQr: ({ url }) => {
-      if (!url) throw new Error('Doubao QR response has no scannable login URL');
+    else await qrLogin(client, { timeoutMs: remaining(), onQr: ({ image, url }) => {
+      if (!image && !url) throw new Error('Doubao QR response has no scannable login code');
       console.error('Scan with the Doubao mobile app and approve sign-in:');
-      qrcode.generate(url, { small: true }, value => console.error(value));
+      if (image) console.error(renderNativeQr(image));
+      else qrcode.generate(url, { small: true }, value => console.error(value));
     } });
     await saveSession(client);
     return { platform: 'headless', profile, loggedIn: true, accountId: client.accountId, browserRequired: false, appRequired: false };
